@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>注音日常輸入紀錄器 V2.1</title>
+<style>
+:root{color-scheme:light;--blue:#195bc4;--muted:#536273;--line:#ccd3dd}*{box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:720px;margin:auto;padding:16px 16px max(24px,env(safe-area-inset-bottom));background:#f7f8fa;color:#17212f;line-height:1.55}h1{font-size:23px;margin:4px 0}h2{font-size:17px;margin:0 0 8px}p{margin:8px 0}small,.muted{color:var(--muted);font-size:13px}section{background:white;padding:16px;border-radius:16px;margin:12px 0}textarea,input,select,button{font:inherit;font-size:16px}textarea,input{width:100%;border:1px solid var(--line);border-radius:10px;padding:12px;background:#fff;color:inherit}textarea{min-height:180px;font-size:19px;resize:vertical}button,select{border:1px solid #b7c3d1;border-radius:10px;padding:10px 12px;background:#fff;color:inherit;min-height:44px}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}button.primary{background:var(--blue);border-color:var(--blue);color:#fff}button.flag{background:#fff6e7;border-color:#d4a759;color:#754900;font-weight:600;width:100%;margin:6px 0}button.danger{color:#9a2630} .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.row>*{flex:0 1 auto}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.metrics div{background:#f4f6f9;padding:9px;border-radius:10px;text-align:center}.metrics strong{display:block;font-size:20px;font-variant-numeric:tabular-nums}.metrics small{display:block}.warning{color:#9a2630;font-weight:600}.notice{color:#20683f}label.field{display:block;margin:10px 0}label.field input,label.field select{display:block;width:100%;margin-top:4px}.case{border-top:1px solid var(--line);padding:8px 0;overflow-wrap:anywhere}#status{font-weight:600} [hidden]{display:none!important}
+</style>
+</head><body>
+<h1>注音日常輸入紀錄器 V2.1</h1>
+<p class="muted">保留 iPhone 原生注音鍵盤。程式不會將輸入紀錄傳送至伺服器；資料儲存在此瀏覽器。請勿輸入密碼、私人訊息或可識別個人的資訊。</p>
+<section>
+<label>模式 <select id="mode"><option value="free">自由輸入</option><option value="copy">指定句子</option></select></label>
+<p id="prompt" hidden>請輸入：我今天想吃蘋果。</p>
+<textarea id="editor" placeholder="開始記錄後，在這裡使用原生注音鍵盤…" disabled spellcheck="false" autocapitalize="off"></textarea>
+<button id="flag" class="flag" disabled>⚑ 標記選字不順</button>
+<div id="annotation" hidden>
+<h2>補充選字問題（可略過）</h2>
+<p class="muted">已先記下標記時間與當時可見文字。若問題尚未解決，可先回去打字，再回來補充。補充欄位不計入打字停頓統計。</p>
+<label class="field">問題類型<select id="reason"><option value="unspecified">未分類</option><option value="rank">正確候選字排名太後面</option><option value="missing">找不到想要的候選字</option><option value="wrong">系統自動選錯字</option><option value="other">其他選字問題</option></select></label>
+<label class="field">原本想輸入的字詞（選填）<input id="targetWord" maxlength="100" placeholder="例：公式"></label>
+<label class="field">實際錯字／不想要的候選（選填）<input id="wrongWord" maxlength="100" placeholder="例：公事"></label>
+<label class="field">實際輸入的注音（選填）<input id="phonetic" maxlength="100" placeholder="例：ㄍㄨㄥ ㄕˋ"></label>
+<label class="field">正確候選排名（只填確定看見的排名）<input id="rank" type="number" inputmode="numeric" min="1" max="9999" step="1" placeholder="不知道就留空"></label>
+<label class="field">備註（選填）<input id="note" maxlength="300" placeholder="例：需要滑動候選列才找到"></label>
+<div class="row"><button class="primary" id="saveMark">儲存標記並繼續</button><button id="cancelMark">保留未分類標記</button><button id="removeMark">撤銷這次標記</button></div>
+</div>
+<p id="status" aria-live="polite">尚未開始</p><div class="row"><button class="primary" id="start">開始記錄</button><button id="stop" disabled>結束本次</button><button id="clear">清空輸入框</button></div>
+<div class="metrics"><div><strong id="chars">0</strong><small>目前字元</small></div><div><strong id="pauseCount">0</strong><small>可觀察停頓</small></div><div><strong id="markCount">0</strong><small>選字標記</small></div></div>
+<p class="muted">停頓定義：同一前景、聚焦區段內，兩次可觀察輸入活動相隔至少 1.5 秒。停頓不一定代表選字不順，也不是逐鍵反應時間。匯出含組字內／外停頓、正常組字清除與其他刪除分類。注音配對為觀察所得，仍需人工校對。</p>
+<div id="cases"></div>
+</section>
+<section><h2>本機資料</h2><p id="count">0 次已完成紀錄</p><p id="storage" role="status" class="muted"></p><div class="row"><button id="export" class="primary">匯出 JSONL</button><button id="exportPairs">匯出注音配對 JSONL</button><button id="exportCases">匯出選字問題 JSONL</button><button id="erase" class="danger">刪除所有本機紀錄</button></div><p class="muted">每次輸入與標記皆嘗試自動保存。重新整理可恢復上次未完成紀錄，但清除網站資料、私人瀏覽或儲存空間不足仍可能造成遺失。建議定期匯出備份；匯出只包含已結束的紀錄。</p></section>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), editor=$('editor');
+const KEY='zhuyin_typing_logger_v2', THRESHOLD=1500, now=()=>new Date().toISOString(), uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+let records=[],session=null,previous='',seq=0,baseElapsed=0,segmentStart=0,lastActivity=null,composing=false,openMark=null,storageOK=true;
+const elapsed=()=>Math.round(baseElapsed+Math.max(0,performance.now()-segmentStart));
+function persist(){try{localStorage.setItem(KEY,JSON.stringify({records,session,editor_value:session?editor.value:'',elapsed_ms:session?elapsed():0}));storageOK=true;$('storage').className='notice';$('storage').textContent='已自動保存至瀏覽器本機';}catch(e){storageOK=false;$('storage').className='warning';$('storage').textContent='本機保存失敗！請儘快結束本次並匯出，勿關閉或重新整理。';}}
+function record(type,details={}){if(!session)return;session.events.push({seq:++seq,time:now(),elapsed_ms:elapsed(),type,...details});}
+function activity(source){if(!session||document.hidden||openMark||document.activeElement!==editor)return;const t=elapsed();if(lastActivity!==null&&t-lastActivity>=THRESHOLD){let pause={duration_ms:t-lastActivity,from_elapsed_ms:lastActivity,to_elapsed_ms:t,observed_by:source};session.pauses.push(pause);record('pause',pause);}lastActivity=t;}
+function derive(s){
+ const pairs=[], compositions=[]; let c=null, active=false, last=null; const pauses=[];
+ const zh=/[\u3105-\u312f\u31a0-\u31bf]/u, onlyZh=/^[\u3105-\u312f\u31a0-\u31bf\sˊˇˋ˙]+$/u;
+ for(const e of s.events){
+  if(['editor_blur','visibility','session_resume','manual_clear','issue_mark','issue_update','issue_remove'].includes(e.type)){last=null;if(['session_resume','manual_clear'].includes(e.type)&&c){compositions.push({...c,status:'interrupted'});c=null;active=false;}continue;}
+  if(!['compositionstart','compositionupdate','compositionend','beforeinput','input'].includes(e.type))continue;
+  if(last&&e.elapsed_ms-last.elapsed_ms>=THRESHOLD){const match=s.pauses.find(p=>p.from_elapsed_ms===last.elapsed_ms&&p.to_elapsed_ms===e.elapsed_ms);if(match)pauses.push({...match,phase:active?'within_composition':'between_compositions'});}
+  last=e;
+  if(e.type==='compositionstart'){if(c)compositions.push({...c,status:'interrupted'});c={start_seq:e.seq,start_ms:e.elapsed_ms,zhuyin:null,updates:[],commit_observed:false,context_before:null};active=true;}
+  if(c&&e.type==='compositionupdate'&&typeof e.data==='string'){c.updates.push(e.data);if(zh.test(e.data)&&onlyZh.test(e.data))c.zhuyin=e.data;}
+  if(c&&e.type==='input'){if(c.context_before===null)c.context_before=e.previous_value??null;if(e.input_type==='insertFromComposition')c.commit_observed=true;}
+  if(e.type==='compositionend'){if(c){const text=e.data||'';const status=!text?'empty_end':c.commit_observed?'commit_observed':'end_unverified';const row={...c,end_seq:e.seq,end_ms:e.elapsed_ms,text,status};compositions.push(row);if(c.zhuyin&&text&&!zh.test(text)&&c.commit_observed)pairs.push({schema_version:2.1,session_id:s.session_id,mode:s.mode,zhuyin_raw:c.zhuyin,zhuyin:c.zhuyin.replace(/\s+/gu,' ').trim(),text,context_before:c.context_before,start_seq:c.start_seq,end_seq:e.seq,source:'observed_composition',alignment:'unverified',candidate_rank:null});}c=null;active=false;}
+ }
+ if(c)compositions.push({...c,status:'incomplete'});
+ const inputs=s.events.filter(e=>e.type==='input'), deletes=inputs.filter(e=>typeof e.input_type==='string'&&e.input_type.startsWith('delete'));
+ return {pairs,compositions,summary:{pause_threshold_ms:THRESHOLD,pause_count:s.pauses.length,pause_total_ms:s.pauses.reduce((a,p)=>a+p.duration_ms,0),pause_max_ms:s.pauses.reduce((a,p)=>Math.max(a,p.duration_ms),0),pause_within_composition:pauses.filter(p=>p.phase==='within_composition').length,pause_between_compositions:pauses.filter(p=>p.phase==='between_compositions').length,pause_unclassified:s.pauses.length-pauses.length,observed_delete_input_events:deletes.length,composition_cleanup_events:deletes.filter(e=>e.input_type==='deleteCompositionText').length,noncomposition_delete_events:deletes.filter(e=>e.input_type!=='deleteCompositionText'&&e.is_composing===false).length,backward_delete_events:deletes.filter(e=>e.input_type==='deleteContentBackward').length,reported_issue_count:s.annotations.length,composition_status_counts:compositions.reduce((a,c)=>(a[c.status]=(a[c.status]||0)+1,a),{}),pair_count:pairs.length}};
+}
+function stats(s){return derive(s).summary;}
+function update(){ $('count').textContent=`${records.length} 次已完成紀錄・${records.reduce((n,r)=>n+r.annotations.length,0)} 筆選字問題`; $('chars').textContent=Array.from(editor.value).length;$('pauseCount').textContent=session?.pauses.length??0;$('markCount').textContent=session?.annotations.length??0;}
+const reasonText={unspecified:'未分類',rank:'候選排名太後面',missing:'找不到候選字',wrong:'系統自動選錯字',other:'其他問題'};
+function renderCases(){const root=$('cases');root.replaceChildren();if(!session)return;for(const m of session.annotations.slice(-5).reverse()){const d=document.createElement('div');d.className='case';const t=document.createElement('span');t.textContent=`${reasonText[m.reason]||'未分類'}${m.intended_word?' · '+m.intended_word:''} · ${(m.elapsed_ms/1000).toFixed(1)} 秒 `;const b=document.createElement('button');b.textContent='補充／修改';b.onclick=()=>showMark(m);b.disabled=!!openMark;d.append(t,b);root.append(d);}}
+function setRunning(on){editor.disabled=!on;$('start').disabled=on;$('stop').disabled=!on;$('mode').disabled=on;$('flag').disabled=!on||!!openMark;}
+function newSession(){if(session)return;editor.value='';previous='';seq=0;baseElapsed=0;segmentStart=performance.now();lastActivity=null;composing=false;session={schema_version:2.1,session_id:uid(),mode:$('mode').value,target:$('mode').value==='copy'?'我今天想吃蘋果。':null,started_at:now(),events:[],annotations:[],pauses:[]};setRunning(true);$('status').textContent='正在記錄';record('session_start');persist();update();renderCases();editor.focus();}
+$('mode').onchange=()=>{$('prompt').hidden=$('mode').value!=='copy';};$('start').onclick=newSession;
+function observed(type,details,active=true){if(!session)return;if(active)activity(type);record(type,details);persist();update();}
+editor.addEventListener('beforeinput',e=>observed('beforeinput',{input_type:e.inputType||null,data:e.data??null,is_composing:e.isComposing??null}));
+editor.addEventListener('compositionstart',()=>{composing=true;observed('compositionstart',{});});
+editor.addEventListener('compositionupdate',e=>observed('compositionupdate',{data:e.data??null}));
+editor.addEventListener('compositionend',e=>{composing=false;observed('compositionend',{data:e.data??null});});
+editor.addEventListener('input',e=>{if(!session)return;const value=editor.value;observed('input',{input_type:e.inputType||null,is_composing:e.isComposing??null,value,previous_value:previous,selection_start:editor.selectionStart,selection_end:editor.selectionEnd});previous=value;});
+editor.addEventListener('select',()=>observed('selection',{start:editor.selectionStart,end:editor.selectionEnd},false));
+editor.addEventListener('blur',()=>{lastActivity=null;if(session){record('editor_blur');persist();}});
+editor.addEventListener('focus',()=>{lastActivity=null;});
+document.addEventListener('visibilitychange',()=>{lastActivity=null;if(session){record('visibility',{hidden:document.hidden});persist();}});
+window.addEventListener('pagehide',()=>{if(session)persist();});
+function showMark(m){if(!session||openMark)return;openMark=m;lastActivity=null;$('annotation').hidden=false;$('reason').value=m.reason;$('targetWord').value=m.intended_word||'';$('wrongWord').value=m.unwanted_word||'';$('phonetic').value=m.reported_zhuyin||'';$('rank').value=m.reported_candidate_rank??'';$('note').value=m.note||'';$('flag').disabled=true;renderCases();}
+// Preserve focus long enough to capture the visible editor snapshot; iOS may commit composition on blur.
+let flagSnapshot=null;
+$('flag').addEventListener('pointerdown',()=>{if(session)flagSnapshot={value:editor.value,selection_start:editor.selectionStart,selection_end:editor.selectionEnd,composition_active:composing,elapsed_ms:elapsed(),time:now()};});
+$('flag').onclick=()=>{if(!session||openMark)return;const snap=flagSnapshot||{value:editor.value,selection_start:editor.selectionStart,selection_end:editor.selectionEnd,composition_active:composing,elapsed_ms:elapsed(),time:now()};flagSnapshot=null;const m={annotation_id:uid(),source:'user_self_report',time:snap.time,elapsed_ms:snap.elapsed_ms,observed_text:snap.value,selection_start:snap.selection_start,selection_end:snap.selection_end,composition_active:snap.composition_active,reason:'unspecified',intended_word:null,unwanted_word:null,reported_zhuyin:null,reported_candidate_rank:null,candidate_rank_source:null,note:null};session.annotations.push(m);record('issue_mark',{annotation_id:m.annotation_id});persist();update();showMark(m);};
+function saveFields(){if(!openMark)return true;const raw=$('rank').value;const rank=raw===''?null:Number(raw);if(rank!==null&&(!Number.isInteger(rank)||rank<1||rank>9999)){alert('候選排名請填 1 到 9999 的整數，或留空。');return false;}const get=id=>$(id).value.trim()||null;Object.assign(openMark,{reason:$('reason').value,intended_word:get('targetWord'),unwanted_word:get('wrongWord'),reported_zhuyin:get('phonetic'),reported_candidate_rank:rank,candidate_rank_source:rank===null?null:'user_self_report',note:get('note'),updated_at:now()});return true;}
+// Persist optional fields as they are edited, so reload does not lose annotations.
+for(const id of ['reason','targetWord','wrongWord','phonetic','rank','note']) $(id).addEventListener('change',()=>{if(openMark&&saveFields())persist();});
+function closeMark(refocus=true){openMark=null;$('annotation').hidden=true;lastActivity=null;$('flag').disabled=!session;renderCases();update();persist();if(refocus&&session)editor.focus();}
+$('saveMark').onclick=()=>{if(!openMark||!saveFields())return;record('issue_update',{annotation_id:openMark.annotation_id});closeMark();};
+$('cancelMark').onclick=()=>{if(!openMark)return;Object.assign(openMark,{reason:'unspecified',intended_word:null,unwanted_word:null,reported_zhuyin:null,reported_candidate_rank:null,candidate_rank_source:null,note:null});record('issue_update',{annotation_id:openMark.annotation_id});closeMark();};
+$('removeMark').onclick=()=>{if(!openMark)return;const id=openMark.annotation_id;session.annotations=session.annotations.filter(x=>x.annotation_id!==id);record('issue_remove',{annotation_id:id});closeMark();};
+$('clear').onclick=()=>{if(session){if(!confirm('清空目前文字？已記錄的事件仍會保留。'))return;record('manual_clear',{previous_value:editor.value});}editor.value='';previous='';lastActivity=null;update();persist();};
+$('stop').onclick=()=>{if(!session)return;if(openMark){if(!saveFields())return;closeMark(false);}record('session_end');session.ended_at=now();session.duration_ms=elapsed();session.final_text=editor.value;session.summary=stats(session);session.schema_version=2.1;records.push(session);session=null;lastActivity=null;composing=false;setRunning(false);$('status').textContent='已結束，資料可匯出';persist();update();renderCases();};
+function download(rows,prefix){if(!rows.length){alert('沒有可匯出的已完成資料，請先結束本次。');return;}const blob=new Blob([rows.map(r=>JSON.stringify(r)).join('\n')+'\n'],{type:'application/x-ndjson;charset=utf-8'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=prefix+'_'+new Date().toISOString().replace(/[:.]/g,'-')+'.jsonl';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
+$('export').onclick=()=>download(records.map(r=>({...r,analysis_v21:derive(r)})),'zhuyin_typing_v21');$('exportCases').onclick=()=>download(records.flatMap(r=>r.annotations.map(m=>({schema_version:2.1,session_id:r.session_id,mode:r.mode,session_started_at:r.started_at,...m}))), 'zhuyin_issues_v21');$('exportPairs').onclick=()=>download(records.flatMap(r=>derive(r).pairs),'zhuyin_pairs_v21');
+$('erase').onclick=()=>{if(!confirm('確定永久刪除本網站已完成與進行中的紀錄？請先備份。'))return;records=[];session=null;openMark=null;flagSnapshot=null;lastActivity=null;editor.value='';previous='';$('annotation').hidden=true;setRunning(false);$('status').textContent='已清除本機紀錄';persist();update();renderCases();};
+try{const raw=localStorage.getItem(KEY);if(raw){const saved=JSON.parse(raw);records=Array.isArray(saved.records)?saved.records:[];if(saved.session){session=saved.session;editor.value=saved.editor_value||'';previous=editor.value;seq=session.events.reduce((n,e)=>Math.max(n,e.seq||0),0);baseElapsed=Number(saved.elapsed_ms)||0;segmentStart=performance.now();$('mode').value=session.mode;$('mode').onchange();setRunning(true);$('status').textContent='已恢復未完成的紀錄，可繼續打字';record('session_resume',{offline_gap_excluded:true});}}persist();}catch(e){$('storage').className='warning';$('storage').textContent='無法讀取既有本機資料；請勿清除網站資料。';storageOK=false;}
+update();renderCases();
+</script></body></html>
